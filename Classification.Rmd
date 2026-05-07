@@ -1,0 +1,347 @@
+---
+title: "Decision Tree Analysis of HR Employee Attrition"
+subtitle: "ALY6040: Data Mining | Individual Technique Assignment"
+date: "`r format(Sys.Date(), '%B %d, %Y')`"
+output:
+  html_document:
+    toc: true
+    toc_float: true
+    toc_depth: 3
+    theme: flatly
+    highlight: tango
+    number_sections: true
+---
+```{css, echo=FALSE}
+.main-container {
+  max-width: 100% !important;
+  margin-left: 0 !important;
+  margin-right: 0 !important;
+  padding-left: 10px !important;
+  padding-right: 10px !important;
+}
+```
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(
+  echo    = TRUE,
+  warning = FALSE,
+  message = FALSE,
+  fig.width  = 8,
+  fig.height = 5,
+  dpi = 150
+)
+```
+
+## Libraries and Data Loading
+
+```{r libraries-data}
+library(tidyverse)
+library(rpart)
+library(rpart.plot)
+library(caret)
+library(pROC)
+
+# Load the cleaned dataset from EDA
+data_clean <- readRDS("data_clean.rds")
+```
+
+```{r}
+# Quick check of the data structure
+glimpse(data_clean)
+```
+
+## Data Preparation
+
+```{r train-test-split}
+library(knitr)
+
+# Set seed for reproducibility
+set.seed(123)
+
+# Create 70/30 split
+train_index <- createDataPartition(data_clean$attrition, p = 0.7, list = FALSE)
+
+train_data <- data_clean[train_index, ]
+test_data  <- data_clean[-train_index, ]
+
+# Split sizes table
+data.frame(
+  Dataset = c("Training Set", "Testing Set", "Total"),
+  Rows    = c(nrow(train_data), nrow(test_data), nrow(data_clean)),
+  Percentage = c(
+    paste0(round(nrow(train_data) / nrow(data_clean) * 100, 1), "%"),
+    paste0(round(nrow(test_data)  / nrow(data_clean) * 100, 1), "%"),
+    "100%"
+  )
+) %>% kable(caption = "Train/Test Split Summary")
+
+# Attrition balance table
+bind_rows(
+  prop.table(table(train_data$attrition)) %>%
+    as.data.frame() %>% mutate(Set = "Training"),
+  prop.table(table(test_data$attrition)) %>%
+    as.data.frame() %>% mutate(Set = "Testing")
+) %>%
+  rename(Attrition = Var1, Proportion = Freq) %>%
+  mutate(Proportion = paste0(round(Proportion * 100, 1), "%")) %>%
+  select(Set, Attrition, Proportion) %>%
+  kable(caption = "Attrition Distribution in Train/Test Sets")
+```
+
+## Decision Tree Model
+
+### Building the Model
+
+```{r build-tree}
+# Try different loss matrix values
+# Build initial decision tree
+tree_model <- rpart(
+  attrition ~ . - job_role,
+  data    = train_data,
+  method  = "class",
+  control = rpart.control(
+    minsplit  = 20,
+    minbucket = 7,
+    maxdepth  = 5,
+    cp        = 0.001
+  ),
+  parms = list(loss = matrix(c(0, 6, 1, 0), nrow = 2))
+)
+
+# Model summary
+printcp(tree_model)
+```
+
+### Visualizing the Tree
+
+```{r plot-tree, fig.width=16, fig.height=8}
+rpart.plot(
+  tree_model,
+  type          = 2,
+  extra         = 104,
+  fallen.leaves = TRUE,
+  main          = "Decision Tree of HR Employee Attrition",
+  cex           = 0.8,
+  box.palette = c("#B3CDE0", "#005B96"),
+  col           = "white"
+)
+```
+
+### Model Complexity Table
+
+```{r cp-table}
+# CP table that shows tree complexity vs error
+cp_table <- as.data.frame(tree_model$cptable)
+
+cp_table %>%
+  mutate(across(where(is.numeric), ~ round(., 4))) %>%
+  kable(
+    caption = "Complexity Parameter (CP) Table",
+    col.names = c("CP", "Num Splits", "Rel Error", "Cross-Val Error", "Std Dev"),
+    align = "c"
+  ) %>%
+  kableExtra::kable_styling(
+    bootstrap_options = c("striped", "hover", "bordered"),
+    full_width = FALSE
+  )
+```
+
+## Model Evaluation
+
+### Predictions on Test Set
+
+```{r predictions}
+# Generate predictions on test set
+pred_class <- predict(tree_model, test_data, type = "class")
+pred_prob  <- predict(tree_model, test_data, type = "prob")[, "Yes"]
+```
+
+### Confusion Matrix
+
+```{r confusion-matrix}
+# Confusion matrix
+cm <- confusionMatrix(pred_class, test_data$attrition, positive = "Yes")
+
+# Display
+as.data.frame(cm$table) %>%
+  rename(Predicted = Prediction, Actual = Reference, Count = Freq) %>%
+  kable(
+    caption = "Confusion Matrix",
+    align   = "c"
+  ) %>%
+  kableExtra::kable_styling(
+    bootstrap_options = c("striped", "hover", "bordered"),
+    full_width = FALSE
+  )
+```
+
+### Model Performance Metrics
+
+```{r metrics}
+# Extract key metrics
+data.frame(
+  Metric = c("Accuracy", "Sensitivity (Recall)", "Specificity", 
+             "Precision", "F1 Score", "Kappa"),
+  Value  = round(c(
+    cm$overall["Accuracy"],
+    cm$byClass["Sensitivity"],
+    cm$byClass["Specificity"],
+    cm$byClass["Precision"],
+    cm$byClass["F1"],
+    cm$overall["Kappa"]
+  ), 4)
+) %>%
+  kable(
+    caption = "Model Performance Metrics",
+    align   = "c",
+    row.names = FALSE
+  ) %>%
+  kableExtra::kable_styling(
+    bootstrap_options = c("striped", "hover", "bordered"),
+    full_width = FALSE
+  )
+```
+
+### ROC Curve & AUC
+
+```{r roc-curve, fig.width=7, fig.height=5}
+roc_obj <- roc(test_data$attrition, pred_prob, levels = c("No", "Yes"))
+
+# Plot
+plot(roc_obj,
+     col     = "#005B96",
+     lwd     = 2,
+     main    = paste("ROC Curve (AUC =", round(auc(roc_obj), 4), ")"),
+     print.auc = TRUE)
+```
+
+## Feature Importance
+
+```{r feature-importance, fig.width=9, fig.height=6}
+# Extract feature importance
+importance <- as.data.frame(tree_model$variable.importance) %>%
+  rownames_to_column("Variable") %>%
+  rename(Importance = `tree_model$variable.importance`) %>%
+  mutate(Importance = round(Importance, 2)) %>%
+  arrange(desc(Importance))
+
+# Table
+importance %>%
+  kable(
+    caption = "Feature Importance Scores",
+    align   = c("l", "c")
+  ) %>%
+  kableExtra::kable_styling(
+    bootstrap_options = c("striped", "hover", "bordered"),
+    full_width = FALSE
+  )
+
+# Plot
+importance %>%
+  slice_max(Importance, n = 15) %>%
+  ggplot(aes(x = reorder(Variable, Importance), y = Importance, fill = Importance)) +
+  geom_col() +
+  coord_flip() +
+  scale_fill_gradient(low = "#B3CDE0", high = "#005B96") +
+  labs(
+    title = "Top 15 Most Important Features",
+    x     = NULL,
+    y     = "Importance Score"
+  ) +
+  theme_minimal() +
+  theme(legend.position = "none")
+```
+
+## Pruning the Decision Tree
+
+### Selecting Optimal CP Value
+
+```{r pruning-cp, fig.width=8, fig.height=5}
+# Plot CP table to find optimal pruning point
+par(
+  col    = "#005B96",
+  font.main = 2,
+  cex.main  = 1.2,
+  cex.axis  = 0.9,
+  cex.lab   = 1.0
+)
+
+plotcp(tree_model,
+       lwd  = 2,
+       main = "Cross-Validation Error vs CP",
+       upper = "size")
+
+# Get CP table excluding root node
+cp_table <- tree_model$cptable %>%
+  as.data.frame() %>%
+  filter(nsplit > 0)
+
+# Find row index of lowest xerror
+best_row <- which.min(cp_table$xerror)
+
+# Take CP from one row above (simpler tree, still good performance)
+optimal_cp <- cp_table$CP[best_row - 1]
+
+cat("Optimal CP value:", round(optimal_cp, 6))
+```
+
+### Building the Pruned Tree
+
+```{r pruned-tree}
+# Prune using optimal CP
+pruned_model <- prune(tree_model, cp = optimal_cp)
+
+# Plot pruned tree
+rpart.plot(
+  pruned_model,
+  type          = 2,
+  extra         = 104,
+  fallen.leaves = TRUE,
+  main          = "Pruned Decision Tree of HR Employee Attrition",
+  cex           = 0.65,
+  box.palette   = c("#B3CDE0", "#005B96"),
+  col           = "white",
+  tweak         = 1.1
+)
+```
+
+### Comparing Original vs Pruned Model
+
+```{r compare-models}
+# Pruned model predictions
+pruned_pred_class <- predict(pruned_model, test_data, type = "class")
+pruned_pred_prob  <- predict(pruned_model, test_data, type = "prob")[, "Yes"]
+
+pruned_cm  <- confusionMatrix(pruned_pred_class, test_data$attrition, positive = "Yes")
+pruned_roc <- roc(test_data$attrition, pruned_pred_prob, levels = c("No", "Yes"))
+
+# Comparison table
+data.frame(
+  Metric   = c("Accuracy", "Sensitivity", "Specificity", "Precision", "F1 Score", "AUC"),
+  Original = round(c(
+    cm$overall["Accuracy"],
+    cm$byClass["Sensitivity"],
+    cm$byClass["Specificity"],
+    cm$byClass["Precision"],
+    cm$byClass["F1"],
+    auc(roc_obj)
+  ), 4),
+  Pruned = round(c(
+    pruned_cm$overall["Accuracy"],
+    pruned_cm$byClass["Sensitivity"],
+    pruned_cm$byClass["Specificity"],
+    pruned_cm$byClass["Precision"],
+    pruned_cm$byClass["F1"],
+    auc(pruned_roc)
+  ), 4)
+) %>%
+  kable(
+    caption = "Original vs Pruned Model Performance",
+    align   = c("l", "c", "c"),
+    row.names = FALSE  
+  ) %>%
+  kableExtra::kable_styling(
+    bootstrap_options = c("striped", "hover", "bordered"),
+    full_width = FALSE
+  )
+```
