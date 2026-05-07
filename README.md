@@ -8,8 +8,8 @@ attrition and flag at-risk employees. The analysis was completed as an individua
 technique assignment for ALY6040: Data Mining.
 
 The project consists of two parts:
-1. **Exploratory Data Analysis (EDA)** — initial exploration and cleaning of the dataset
-2. **Decision Tree Classification** — building, evaluating, and pruning a classification model
+1. **Exploratory Data Analysis (EDA)** - initial exploration and cleaning of the dataset
+2. **Decision Tree Classification** - building, evaluating, and pruning a classification model
 
 ---
 
@@ -23,7 +23,7 @@ The project consists of two parts:
 ---
 
 ## Repository Structure
-<img width="853" height="328" alt="image" src="https://github.com/user-attachments/assets/56d7b53b-fdfe-4be0-a2bd-5928e0e5e4dd" />
+<img width="400" alt="image" src="https://github.com/user-attachments/assets/56d7b53b-fdfe-4be0-a2bd-5928e0e5e4dd" />
 
 ---
 
@@ -143,7 +143,7 @@ The optimal CP is selected programmatically:
 
 ## Key Findings
 - **Overtime** is the single strongest predictor of attrition
-- Employees working overtime and earning **below $3,745/month** face 54–57% attrition probability — the highest risk group
+- Employees working overtime and earning **below $3,745/month** face 54–57% attrition probability - the highest risk group
 - Employees with **3+ years of experience**, stock options, and medium-to-high job satisfaction are the most stable segment (4–6% attrition probability)
 - The pruned model (AUC = 0.7618) outperforms the original across all metrics, confirming that simpler trees generalize better to unseen data
 
@@ -167,14 +167,7 @@ The optimal CP is selected programmatically:
 **Isuri Nawodya Herath**  
 Master of Professional Studies in Analytics  
 Northeastern University Vancouver  
-[GitHub](https://github.com/Ishu201)
 
 ---
 
-## References
-- IBM HR Analytics Employee Attrition & Performance. Kaggle. https://www.kaggle.com/datasets/itssuru/hr-employee-attrition
-- Therneau, T., & Atkinson, B. (2023). rpart: Recursive Partitioning and Regression Trees. https://CRAN.R-project.org/package=rpart
-- Milborrow, S. (2024). rpart.plot: Plot 'rpart' models. https://CRAN.R-project.org/package=rpart.plot
-- Kuhn, M. (2023). caret: Classification and Regression Training. https://CRAN.R-project.org/package=caret
-- Robin, X., et al. (2011). pROC: An open-source package for R and S+. BMC Bioinformatics, 12, 77.
 
